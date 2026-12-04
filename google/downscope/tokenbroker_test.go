@@ -9,8 +9,6 @@ import (
 	"fmt"
 
 	"golang.org/x/oauth2/google"
-
-	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google/downscope"
 )
 
@@ -28,13 +26,16 @@ func ExampleNewTokenSource() {
 		},
 	}
 
-	var rootSource oauth2.TokenSource
-	// This Source can be initialized in multiple ways; the following example uses
-	// Application Default Credentials.
+	// The root credentials can be initialized in multiple ways; the following example uses
+	// Application Default Credentials. Passing the full Credentials ensures the token exchange
+	// happens in the credentials' universe domain.
+	rootCredentials, err := google.FindDefaultCredentials(ctx, "https://www.googleapis.com/auth/cloud-platform")
+	if err != nil {
+		fmt.Printf("failed to find default credentials: %v", err)
+		return
+	}
 
-	rootSource, err := google.DefaultTokenSource(ctx, "https://www.googleapis.com/auth/cloud-platform")
-
-	dts, err := downscope.NewTokenSource(ctx, downscope.DownscopingConfig{RootSource: rootSource, Rules: accessBoundary})
+	dts, err := downscope.NewTokenSource(ctx, downscope.DownscopingConfig{RootCredentials: rootCredentials, Rules: accessBoundary})
 	if err != nil {
 		fmt.Printf("failed to generate downscoped token source: %v", err)
 		return
