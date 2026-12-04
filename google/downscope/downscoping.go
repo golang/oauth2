@@ -46,6 +46,7 @@ import (
 	"time"
 
 	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/google"
 )
 
 const (
@@ -100,8 +101,15 @@ type downscopedTokenResponse struct {
 type DownscopingConfig struct {
 	// RootSource is the TokenSource used to create the downscoped token.
 	// The downscoped token therefore has some subset of the accesses of
-	// the original RootSource.
+	// the original RootSource. Since it carries no universe domain, prefer
+	// RootCredentials or set UniverseDomain when outside "googleapis.com".
+	// Exactly one of RootSource or RootCredentials must be set.
 	RootSource oauth2.TokenSource
+	// RootCredentials are the credentials used to create the downscoped token.
+	// The root token is obtained from RootCredentials.TokenSource and the token
+	// exchange occurs in the domain RootCredentials.GetUniverseDomain returns.
+	// Exactly one of RootSource or RootCredentials must be set.
+	RootCredentials *google.Credentials
 	// Rules defines the accesses held by the new
 	// downscoped Token. One or more AccessBoundaryRules are required to
 	// define permissions for the new downscoped token. Each one defines an
@@ -109,17 +117,18 @@ type DownscopingConfig struct {
 	// There can be a maximum of 10 AccessBoundaryRules.
 	Rules []AccessBoundaryRule
 	// UniverseDomain is the default service domain for a given Cloud universe.
-	// The default value is "googleapis.com". Optional.
+	// When RootSource is set, it sets where the token exchange occurs.
+	// When RootCredentials is set, it is optional.
 	UniverseDomain string
 }
 
-// identityBindingEndpoint returns the identity binding endpoint with the
-// configured universe domain.
-func (dc *DownscopingConfig) identityBindingEndpoint() string {
-	if dc.UniverseDomain == "" {
-		return strings.Replace(identityBindingEndpointTemplate, universeDomainPlaceholder, defaultUniverseDomain, 1)
+// identityBindingEndpoint returns the identity binding endpoint for the
+// given universe domain.
+func identityBindingEndpoint(universeDomain string) string {
+	if universeDomain == "" {
+		universeDomain = defaultUniverseDomain
 	}
-	return strings.Replace(identityBindingEndpointTemplate, universeDomainPlaceholder, dc.UniverseDomain, 1)
+	return strings.Replace(identityBindingEndpointTemplate, universeDomainPlaceholder, universeDomain, 1)
 }
 
 // A downscopingTokenSource is used to retrieve a downscoped token with restricted
@@ -129,15 +138,46 @@ type downscopingTokenSource struct {
 	ctx context.Context
 	// config holds the information necessary to generate a downscoped Token.
 	config DownscopingConfig
-	// identityBindingEndpoint is the identity binding endpoint with the
-	// configured universe domain.
-	identityBindingEndpoint string
+}
+
+// rootSource returns the TokenSource that provides the root token.
+func (dts downscopingTokenSource) rootSource() oauth2.TokenSource {
+	if dts.config.RootCredentials != nil {
+		return dts.config.RootCredentials.TokenSource
+	}
+	return dts.config.RootSource
+}
+
+// universeDomain returns the universe domain in which the token exchange occurs.
+func (dts downscopingTokenSource) universeDomain() (string, error) {
+	if dts.config.RootCredentials == nil {
+		if dts.config.UniverseDomain == "" {
+			return defaultUniverseDomain, nil
+		}
+		return dts.config.UniverseDomain, nil
+	}
+	ud, err := dts.config.RootCredentials.GetUniverseDomain()
+	if err != nil {
+		return "", fmt.Errorf("downscope: unable to determine universe domain: %w", err)
+	}
+
+	// Verify universe domain is consistent between token credentials and config.
+	if dts.config.UniverseDomain != "" && dts.config.UniverseDomain != ud {
+		return "", fmt.Errorf("downscope: universe domain mismatch between RootCredentials (%q) and config (%q)", ud, dts.config.UniverseDomain)
+	}
+	return ud, nil
 }
 
 // NewTokenSource returns a configured downscopingTokenSource.
 func NewTokenSource(ctx context.Context, conf DownscopingConfig) (oauth2.TokenSource, error) {
-	if conf.RootSource == nil {
-		return nil, fmt.Errorf("downscope: rootSource cannot be nil")
+	if conf.RootSource == nil && conf.RootCredentials == nil {
+		return nil, fmt.Errorf("downscope: one of RootSource or RootCredentials must be set")
+	}
+	if conf.RootSource != nil && conf.RootCredentials != nil {
+		return nil, fmt.Errorf("downscope: only one of RootSource or RootCredentials may be set")
+	}
+	if conf.RootCredentials != nil && conf.RootCredentials.TokenSource == nil {
+		return nil, fmt.Errorf("downscope: RootCredentials.TokenSource cannot be nil")
 	}
 	if len(conf.Rules) == 0 {
 		return nil, fmt.Errorf("downscope: length of AccessBoundaryRules must be at least 1")
@@ -154,9 +194,8 @@ func NewTokenSource(ctx context.Context, conf DownscopingConfig) (oauth2.TokenSo
 		}
 	}
 	return downscopingTokenSource{
-		ctx:                     ctx,
-		config:                  conf,
-		identityBindingEndpoint: conf.identityBindingEndpoint(),
+		ctx:    ctx,
+		config: conf,
 	}, nil
 }
 
@@ -166,6 +205,12 @@ func NewTokenSource(ctx context.Context, conf DownscopingConfig) (oauth2.TokenSo
 // TokenSource struct with the Token held by the StaticTokenSource and wrap
 // that TokenSource in an oauth2.ReuseTokenSource.
 func (dts downscopingTokenSource) Token() (*oauth2.Token, error) {
+	// Resolve universe domain before root token is obtained.
+	ud, err := dts.universeDomain()
+	if err != nil {
+		return nil, err
+	}
+	endpoint := identityBindingEndpoint(ud)
 
 	downscopedOptions := struct {
 		Boundary accessBoundary `json:"accessBoundary"`
@@ -175,7 +220,7 @@ func (dts downscopingTokenSource) Token() (*oauth2.Token, error) {
 		},
 	}
 
-	tok, err := dts.config.RootSource.Token()
+	tok, err := dts.rootSource().Token()
 	if err != nil {
 		return nil, fmt.Errorf("downscope: unable to obtain root token: %v", err)
 	}
@@ -193,7 +238,7 @@ func (dts downscopingTokenSource) Token() (*oauth2.Token, error) {
 	form.Add("options", string(b))
 
 	myClient := oauth2.NewClient(dts.ctx, nil)
-	resp, err := myClient.PostForm(dts.identityBindingEndpoint, form)
+	resp, err := myClient.PostForm(endpoint, form)
 	if err != nil {
 		return nil, fmt.Errorf("unable to generate POST Request %v", err)
 	}
