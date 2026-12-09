@@ -32,6 +32,10 @@ token with the requested configuration, and then pass it back to the token
 consumer. These downscoped access tokens can then be used to access Google
 Storage resources. For instance, you can create a NewClient from the
 "cloud.google.com/go/storage" package and pass in option.WithTokenSource(yourTokenSource))
+
+For callers outside the default "googleapis.com" universe, prefer
+[cloud.google.com/go/auth/credentials/downscope], which operates on credentials
+carrying universe domain metadata.
 */
 package downscope
 
@@ -110,6 +114,11 @@ type DownscopingConfig struct {
 	Rules []AccessBoundaryRule
 	// UniverseDomain is the default service domain for a given Cloud universe.
 	// The default value is "googleapis.com". Optional.
+	//
+	// Since RootSource is an oauth2.TokenSource and does not carry universe domain
+	// metadata, callers using credentials from a non-default universe must set this
+	// field explicitly to avoid sending the root token to sts.googleapis.com, or,
+	// preferably, migrate to [cloud.google.com/go/auth/credentials/downscope].
 	UniverseDomain string
 }
 
