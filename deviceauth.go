@@ -70,7 +70,7 @@ func (c *DeviceAuthResponse) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	if aux.ExpiresIn != 0 {
-		c.Expiry = time.Now().UTC().Add(time.Second * time.Duration(aux.ExpiresIn))
+		c.Expiry = time.Now().UTC().Add(time.Second * time.Duration(min(aux.ExpiresIn, math.MaxInt32)))
 	}
 	if c.VerificationURI == "" {
 		c.VerificationURI = aux.VerificationURL

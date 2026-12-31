@@ -40,6 +40,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -219,7 +220,7 @@ func (dts downscopingTokenSource) Token() (*oauth2.Token, error) {
 	// derived token's lifetime
 	var expiryTime time.Time
 	if tresp.ExpiresIn > 0 {
-		expiryTime = time.Now().Add(time.Duration(tresp.ExpiresIn) * time.Second)
+		expiryTime = time.Now().Add(time.Duration(min(tresp.ExpiresIn, math.MaxInt32)) * time.Second)
 	} else {
 		expiryTime = tok.Expiry
 	}
