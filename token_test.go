@@ -5,6 +5,9 @@
 package oauth2
 
 import (
+	"bytes"
+	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -76,5 +79,80 @@ func TestTokenTypeMethod(t *testing.T) {
 		if got, want := tc.tok.Type(), tc.want; got != want {
 			t.Errorf("TokenType(%q) = %v; want %v", tc.name, got, want)
 		}
+	}
+}
+
+func TestRetrieveError(t *testing.T) {
+	const limit = 1 << 10
+	resp := &http.Response{Status: "502 Bad Gateway"}
+	prefix := "oauth2: cannot fetch token: 502 Bad Gateway\nResponse: "
+
+	cases := []struct {
+		name string
+		err  *RetrieveError
+		want string
+	}{
+		{
+			name: "short body",
+			err:  &RetrieveError{Response: resp, Body: []byte("bad gateway")},
+			want: prefix + "bad gateway",
+		},
+		{
+			name: "exact limit",
+			err:  &RetrieveError{Response: resp, Body: bytes.Repeat([]byte("a"), limit)},
+			want: prefix + strings.Repeat("a", limit),
+		},
+		{
+			name: "over limit ascii",
+			err:  &RetrieveError{Response: resp, Body: bytes.Repeat([]byte("a"), limit+1)},
+			want: prefix + strings.Repeat("a", limit) + "...",
+		},
+		{
+			name: "split 2-byte utf8 rune",
+			err:  &RetrieveError{Response: resp, Body: append(bytes.Repeat([]byte("a"), limit-1), []byte("é")...)},
+			want: prefix + strings.Repeat("a", limit-1) + "...",
+		},
+		{
+			name: "split 3-byte utf8 rune",
+			err:  &RetrieveError{Response: resp, Body: append(bytes.Repeat([]byte("a"), limit-2), []byte("€")...)},
+			want: prefix + strings.Repeat("a", limit-2) + "...",
+		},
+		{
+			name: "split 4-byte utf8 rune",
+			err:  &RetrieveError{Response: resp, Body: append(bytes.Repeat([]byte("a"), limit-3), []byte("😀")...)},
+			want: prefix + strings.Repeat("a", limit-3) + "...",
+		},
+		{
+			name: "complete utf8 rune at limit",
+			err:  &RetrieveError{Response: resp, Body: append(bytes.Repeat([]byte("a"), limit-4), []byte("😀x")...)},
+			want: prefix + strings.Repeat("a", limit-4) + "😀...",
+		},
+		{
+			name: "invalid utf8 bytes",
+			err:  &RetrieveError{Response: resp, Body: bytes.Repeat([]byte{0x80}, limit+10)},
+			want: prefix + string(bytes.Repeat([]byte{0x80}, limit)) + "...",
+		},
+		{
+			name: "structured error ignores large body",
+			err: &RetrieveError{
+				Response:         resp,
+				Body:             bytes.Repeat([]byte("x"), limit*2),
+				ErrorCode:        "invalid_grant",
+				ErrorDescription: "expired",
+			},
+			want: `oauth2: "invalid_grant" "expired"`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			origBody := append([]byte(nil), tc.err.Body...)
+			if got := tc.err.Error(); got != tc.want {
+				t.Errorf("Error() = %q (len %d); want %q (len %d)", got, len(got), tc.want, len(tc.want))
+			}
+			if !bytes.Equal(tc.err.Body, origBody) {
+				t.Errorf("Error() mutated Body")
+			}
+		})
 	}
 }

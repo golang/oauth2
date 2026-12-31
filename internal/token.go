@@ -19,6 +19,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 )
 
 // Token represents the credentials used to authorize
@@ -341,6 +342,8 @@ type RetrieveError struct {
 	ErrorURI         string
 }
 
+const maxErrorBodyLen = 1 << 10
+
 func (r *RetrieveError) Error() string {
 	if r.ErrorCode != "" {
 		s := fmt.Sprintf("oauth2: %q", r.ErrorCode)
@@ -352,5 +355,18 @@ func (r *RetrieveError) Error() string {
 		}
 		return s
 	}
-	return fmt.Sprintf("oauth2: cannot fetch token: %v\nResponse: %s", r.Response.Status, r.Body)
+	body := r.Body
+	suffix := ""
+	if len(body) > maxErrorBodyLen {
+		end := maxErrorBodyLen
+		for i := end - utf8.UTFMax + 1; i < end; i++ {
+			if _, size := utf8.DecodeRune(body[i:]); i+size > end {
+				end = i
+				break
+			}
+		}
+		body = body[:end]
+		suffix = "..."
+	}
+	return fmt.Sprintf("oauth2: cannot fetch token: %v\nResponse: %s%s", r.Response.Status, body, suffix)
 }
