@@ -297,7 +297,7 @@ func doTokenRoundTrip(ctx context.Context, req *http.Request) (*Token, error) {
 		e := vals.Get("expires_in")
 		expires, _ := strconv.Atoi(e)
 		if expires != 0 {
-			token.Expiry = time.Now().Add(time.Duration(expires) * time.Second)
+			token.Expiry = time.Now().Add(time.Duration(min(expires, math.MaxInt32)) * time.Second)
 		}
 	default:
 		var tj tokenJSON

@@ -7,6 +7,7 @@ package externalaccountauthorizeduser
 import (
 	"context"
 	"errors"
+	"math"
 	"time"
 
 	"golang.org/x/oauth2"
@@ -107,7 +108,7 @@ func (ts tokenSource) Token() (*oauth2.Token, error) {
 
 	token := &oauth2.Token{
 		AccessToken: stsResponse.AccessToken,
-		Expiry:      now().Add(time.Duration(stsResponse.ExpiresIn) * time.Second),
+		Expiry:      now().Add(time.Duration(min(stsResponse.ExpiresIn, math.MaxInt32)) * time.Second),
 		TokenType:   "Bearer",
 	}
 	return token, nil

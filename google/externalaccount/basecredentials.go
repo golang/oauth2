@@ -110,6 +110,7 @@ package externalaccount
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -508,7 +509,7 @@ func (ts tokenSource) Token() (*oauth2.Token, error) {
 	if stsResp.ExpiresIn <= 0 {
 		return nil, fmt.Errorf("oauth2/google/externalaccount: got invalid expiry from security token service")
 	}
-	accessToken.Expiry = now().Add(time.Duration(stsResp.ExpiresIn) * time.Second)
+	accessToken.Expiry = now().Add(time.Duration(min(stsResp.ExpiresIn, math.MaxInt32)) * time.Second)
 
 	if stsResp.RefreshToken != "" {
 		accessToken.RefreshToken = stsResp.RefreshToken

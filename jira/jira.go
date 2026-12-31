@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -132,7 +133,7 @@ func (js jwtSource) Token() (*oauth2.Token, error) {
 	}
 
 	if secs := tokenRes.ExpiresIn; secs > 0 {
-		token.Expiry = time.Now().Add(time.Duration(secs) * time.Second)
+		token.Expiry = time.Now().Add(time.Duration(min(secs, math.MaxInt32)) * time.Second)
 	}
 	return token, nil
 }
