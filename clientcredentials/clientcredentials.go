@@ -119,6 +119,7 @@ func (c *tokenSource) Token() (*oauth2.Token, error) {
 		TokenType:    tk.TokenType,
 		RefreshToken: tk.RefreshToken,
 		Expiry:       tk.Expiry,
+		ExpiresIn:    tk.ExpiresIn,
 	}
 	return t.WithExtra(tk.Raw), nil
 }

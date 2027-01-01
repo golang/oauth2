@@ -48,7 +48,7 @@ func TestTokenSourceGrantTypeOverride(t *testing.T) {
 		}
 		gotGrantType = values.Get("grant_type")
 		w.Header().Set("Content-Type", "application/x-www-form-urlencoded")
-		w.Write([]byte("access_token=90d64460d14870c08c81352a05dedd3465940a7c&token_type=bearer"))
+		w.Write([]byte("access_token=90d64460d14870c08c81352a05dedd3465940a7c&token_type=bearer&expires_in=86400"))
 	}))
 	config := &Config{
 		ClientID:     "CLIENT_ID",
@@ -107,6 +107,9 @@ func TestTokenRequest(t *testing.T) {
 	}
 	if tok.TokenType != "bearer" {
 		t.Errorf("token type = %q; want %q", tok.TokenType, "bearer")
+	}
+	if tok.ExpiresIn != 86400 {
+		t.Errorf("expires_in = %d; want %d", tok.ExpiresIn, 86400)
 	}
 }
 
