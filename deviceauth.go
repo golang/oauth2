@@ -45,7 +45,18 @@ func (d DeviceAuthResponse) MarshalJSON() ([]byte, error) {
 	type Alias DeviceAuthResponse
 	var expiresIn int64
 	if !d.Expiry.IsZero() {
-		expiresIn = int64(time.Until(d.Expiry).Seconds())
+		until := time.Until(d.Expiry)
+		expiresIn = int64(until.Seconds())
+		if expiresIn == 0 {
+			// A sub-second expiry must not marshal as an omitted
+			// expires_in: that would unmarshal back to a zero
+			// Expiry, which is treated as no deadline at all.
+			if until > 0 {
+				expiresIn = 1
+			} else {
+				expiresIn = -1
+			}
+		}
 	}
 	return json.Marshal(&struct {
 		ExpiresIn int64 `json:"expires_in,omitempty"`

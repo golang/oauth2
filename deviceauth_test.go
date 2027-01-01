@@ -50,6 +50,30 @@ func TestDeviceAuthResponseMarshalJson(t *testing.T) {
 	}
 }
 
+func TestDeviceAuthResponseMarshalSubSecondExpiry(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		expiry time.Time
+	}{
+		{name: "future", expiry: time.Now().Add(500 * time.Millisecond)},
+		{name: "past", expiry: time.Now().Add(-500 * time.Millisecond)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := json.Marshal(DeviceAuthResponse{Expiry: tc.expiry})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got DeviceAuthResponse
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.Expiry.IsZero() {
+				t.Errorf("sub-second expiry marshaled as %s and unmarshaled to zero Expiry", data)
+			}
+		})
+	}
+}
+
 func TestDeviceAuthResponseUnmarshalJson(t *testing.T) {
 	tests := []struct {
 		name string
