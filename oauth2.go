@@ -175,12 +175,22 @@ func (c *Config) AuthCodeURL(state string, opts ...AuthCodeOption) string {
 	for _, opt := range opts {
 		opt.setValue(v)
 	}
-	if strings.Contains(c.Endpoint.AuthURL, "?") {
+	// Insert the query before any fragment: parameters appended
+	// after '#' would land in the fragment and never be sent to
+	// the authorization server.
+	authURL, fragment, hasFragment := strings.Cut(c.Endpoint.AuthURL, "#")
+	buf.Reset()
+	buf.WriteString(authURL)
+	if strings.Contains(authURL, "?") {
 		buf.WriteByte('&')
 	} else {
 		buf.WriteByte('?')
 	}
 	buf.WriteString(v.Encode())
+	if hasFragment {
+		buf.WriteByte('#')
+		buf.WriteString(fragment)
+	}
 	return buf.String()
 }
 
