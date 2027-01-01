@@ -23,6 +23,7 @@ func TestJWTFetch_JSONResponse(t *testing.T) {
 		w.Write([]byte(`{
 			"access_token": "90d64460d14870c08c81352a05dedd3465940a7c",
 			"token_type": "Bearer",
+			"refresh_token": "refresh-token",
 			"expires_in": 3600
 		}`))
 	}))
@@ -57,6 +58,12 @@ func TestJWTFetch_JSONResponse(t *testing.T) {
 	}
 	if got := tok.Expiry.IsZero(); got {
 		t.Errorf("token expiry = %v, want none", got)
+	}
+	if got, want := tok.RefreshToken, "refresh-token"; got != want {
+		t.Errorf("refresh token = %q; want %q", got, want)
+	}
+	if got, want := tok.ExpiresIn, int64(3600); got != want {
+		t.Errorf("expires_in = %d; want %d", got, want)
 	}
 }
 
