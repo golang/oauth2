@@ -47,6 +47,30 @@ func TestAuthCodeURL(t *testing.T) {
 	}
 }
 
+func TestAuthCodeURL_Fragment(t *testing.T) {
+	for _, tc := range []struct {
+		authURL string
+		want    string
+	}{
+		{
+			authURL: "server/auth#section",
+			want:    "server/auth?client_id=CLIENT_ID&response_type=code&state=foo#section",
+		},
+		{
+			authURL: "server/auth?prompt=consent#section",
+			want:    "server/auth?prompt=consent&client_id=CLIENT_ID&response_type=code&state=foo#section",
+		},
+	} {
+		conf := &Config{
+			ClientID: "CLIENT_ID",
+			Endpoint: Endpoint{AuthURL: tc.authURL},
+		}
+		if got := conf.AuthCodeURL("foo"); got != tc.want {
+			t.Errorf("AuthCodeURL with AuthURL %q = %q; want %q", tc.authURL, got, tc.want)
+		}
+	}
+}
+
 func TestAuthCodeURL_CustomParam(t *testing.T) {
 	conf := newConf("server")
 	param := SetAuthURLParam("foo", "bar")
